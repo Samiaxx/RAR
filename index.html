@@ -1,0 +1,53 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"/><link rel="icon" href="/favicon.ico"/><meta name="viewport" content="width=device-width,initial-scale=1"/><meta name="theme-color" content="#000000"/><meta name="description" content="Web site created using create-react-app"/><link rel="apple-touch-icon" href="/logo192.png"/><link rel="manifest" href="/manifest.json"/><title>React App</title><script defer="defer" src="/static/js/main.2f80e4e2.js"></script><link href="/static/css/main.66c6c612.css" rel="stylesheet"></head><body><noscript>You need to enable JavaScript to run this app.</noscript><div id="root"></div><script>
+// Lightweight MetaMask connector shim injected post-build.
+// It waits for the SPA to render the wallet list and then wires the MetaMask card
+// so clicking it always triggers `eth_requestAccounts`, even if the bundled logic
+// fails to detect the provider in some browsers.
+(function hookMetaMask() {
+  const METAMASK_LABELS = ["metamask", "meta mask", "fox"]; // fallbacks in case text varies
+  function findMetaMaskCard() {
+    const items = document.querySelectorAll(".w-item, .wallet-item, [role='button']");
+    for (const el of items) {
+      const text = (el.innerText || "").toLowerCase();
+      if (METAMASK_LABELS.some(l => text.includes(l))) return el;
+    }
+    return null;
+  }
+  async function connect() {
+    if (!window.ethereum) {
+      alert("MetaMask not found. Please install the extension then reload.");
+      return;
+    }
+    try {
+      const accounts = await window.ethereum.request({ method: "eth_requestAccounts" });
+      const addr = accounts && accounts[0];
+      if (addr) {
+        console.log("MetaMask connected:", addr);
+        // Dispatch a custom event so the app can react if it listens.
+        window.dispatchEvent(new CustomEvent("metamask-connected", { detail: { account: addr } }));
+      }
+    } catch (err) {
+      console.error("MetaMask connect error", err);
+      alert(err.message || "MetaMask connection failed");
+    }
+  }
+  function attach() {
+    const card = findMetaMaskCard();
+    if (!card) return false;
+    if (!card.__mmHooked) {
+      card.__mmHooked = true;
+      card.addEventListener("click", (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        connect();
+      }, { capture: true });
+    }
+    return true;
+  }
+  // retry until the React UI mounts the wallet list
+  let tries = 0;
+  const timer = setInterval(() => {
+    if (attach() || tries++ > 60) clearInterval(timer);
+  }, 500);
+})();
+</script></body></html>
